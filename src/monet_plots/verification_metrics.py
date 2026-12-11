@@ -1157,11 +1157,15 @@ def _is_dask_backed(obj: Any) -> bool:
 def _radar_metrics_lazy(obs: Any, mod: Any, metrics: List[str]) -> Dict[str, float]:
     """Radar metrics from bundled graph reductions over finite pairs.
 
-    Every metric is a function of a handful of sums (counts, sums of
-    squares/cross-products, absolute/squared differences), so one bundled
-    ``dask.compute`` over Dask-backed inputs shares chunk reads instead of
-    materializing both fields on the client. Formulas and normalizations
-    mirror the eager path (monet-stats definitions on finite-masked pairs).
+    Every metric is a function of a handful of sums, so bundled
+    ``dask.compute`` passes over Dask-backed inputs share chunk reads
+    instead of materializing both fields on the client. Formulas and
+    normalizations mirror the eager path (monet-stats definitions on
+    finite-masked pairs). Variance/covariance use centred sums, expressed
+    with graph-internal means so all reductions stay in one bundled
+    ``dask.compute``, matching the eager centred algorithms and avoiding
+    cancellation in ``E[x^2] - E[x]^2`` for fields with a large mean
+    relative to their spread.
     """
     o = da.asarray(getattr(obs, "data", obs)).astype(float, copy=False).ravel()
     m = da.asarray(getattr(mod, "data", mod)).astype(float, copy=False).ravel()
@@ -1169,27 +1173,34 @@ def _radar_metrics_lazy(obs: Any, mod: Any, metrics: List[str]) -> Dict[str, flo
     finite = da.isfinite(o) & da.isfinite(m)
     ow = da.where(finite, o, 0.0)
     mw = da.where(finite, m, 0.0)
+    n_da = finite.sum()
+    so_da = ow.sum()
+    sm_da = mw.sum()
+    oc = da.where(finite, o - so_da / n_da, 0.0)
+    mc = da.where(finite, m - sm_da / n_da, 0.0)
     diff = mw - ow
     n, so, sm, soo, smm, som, sad, ssd, sao = (
         float(v)
         for v in da.compute(
-            finite.sum(),
-            ow.sum(),
-            mw.sum(),
-            (ow * ow).sum(),
-            (mw * mw).sum(),
-            (ow * mw).sum(),
+            n_da,
+            so_da,
+            sm_da,
+            (oc * oc).sum(),
+            (mc * mc).sum(),
+            (oc * mc).sum(),
             da.abs(diff).sum(),
             (diff * diff).sum(),
             da.abs(ow).sum(),
         )
     )
+    if n == 0:
+        raise ValueError("Input arrays cannot be empty")
+    mean_o = so / n
+    mean_m = sm / n
     with np.errstate(divide="ignore", invalid="ignore"):
-        mean_o = so / n if n else np.nan
-        mean_m = sm / n if n else np.nan
-        var_o = max(soo / n - mean_o**2, 0.0) if n else np.nan
-        var_m = max(smm / n - mean_m**2, 0.0) if n else np.nan
-        cov = som / n - mean_o * mean_m if n else np.nan
+        var_o = soo / n
+        var_m = smm / n
+        cov = som / n
         if n >= 2 and var_o > 0 and var_m > 0:
             r = cov / np.sqrt(var_o * var_m)
         else:
@@ -1215,11 +1226,11 @@ def _radar_metrics_lazy(obs: Any, mod: Any, metrics: List[str]) -> Dict[str, flo
                 obs_mean = sao / n if n and sao / n > 0 else 1.0
                 raw[mkey] = np.clip(1 - min(mae / obs_mean, 1), 0, 1)
             elif mkey == "E1":
-                denom = float(da.where(finite, da.abs(o - mean_o), 0.0).sum().compute())
-                val = 1.0 - (sad / denom)
-                val = (
-                    1.0 if sad == 0 and denom == 0 else (-np.inf if denom == 0 else val)
-                )
+                denom = float(da.abs(oc).sum().compute())
+                if denom == 0:
+                    val = 1.0 if sad == 0 else -np.inf
+                else:
+                    val = 1.0 - sad / denom
                 raw[mkey] = np.clip(val, 0, 1)
             elif mkey == "D1":
                 denom = float(
@@ -1237,14 +1248,20 @@ def _radar_metrics_lazy(obs: Any, mod: Any, metrics: List[str]) -> Dict[str, flo
                     val = 1.0 - ssd / denom
                 raw[mkey] = np.clip(val, 0, 1)
             elif mkey == "KGE":
-                alpha = np.sqrt(var_m) / np.sqrt(var_o)
-                beta = mean_m / mean_o
-                val = 1.0 - np.sqrt(
-                    (r - 1.0) ** 2 + (alpha - 1.0) ** 2 + (beta - 1.0) ** 2
-                )
-                raw[mkey] = np.clip((val + 1) / 2, 0, 1)
+                if n < 2 or var_o <= 0 or var_m <= 0 or mean_o == 0:
+                    # Undefined correlation/variability ratio/bias ratio;
+                    # monet-stats returns NaN for these degenerate inputs.
+                    raw[mkey] = np.nan
+                else:
+                    alpha = np.sqrt(var_m) / np.sqrt(var_o)
+                    beta = mean_m / mean_o
+                    val = 1.0 - np.sqrt(
+                        (r - 1.0) ** 2 + (alpha - 1.0) ** 2 + (beta - 1.0) ** 2
+                    )
+                    raw[mkey] = np.clip((val + 1) / 2, 0, 1)
             elif mkey == "CCC":
-                val = 2 * cov / (var_o + var_m + (mean_o - mean_m) ** 2)
+                denom = var_o + var_m + (mean_o - mean_m) ** 2
+                val = np.nan if denom == 0 else 2 * cov / denom
                 raw[mkey] = np.clip((val + 1) / 2, 0, 1)
             else:
                 raw[mkey] = 0.0

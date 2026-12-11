@@ -15,6 +15,7 @@ import argparse
 import io
 import json
 import resource
+import sys
 import time
 
 import matplotlib
@@ -22,10 +23,14 @@ import matplotlib
 matplotlib.use("Agg")
 
 
+def ru_maxrss_mb(rss: float, platform: str) -> float:
+    # macOS reports ru_maxrss in bytes; Linux reports it in KiB.
+    return rss / 1e6 if platform == "darwin" else rss / 1e3
+
+
 def peak_rss_mb() -> float:
-    # macOS: ru_maxrss is bytes; Linux: KiB.
     rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return rss / 1e6 if rss > 1e7 else rss / 1e3
+    return ru_maxrss_mb(rss, sys.platform)
 
 
 def savefig(fig) -> float:

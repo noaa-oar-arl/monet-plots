@@ -250,7 +250,14 @@ class RankHistogramPlot(BasePlot):
         paired_ranks, paired_group = xr.broadcast(rank_da, group_da)
         ranks = paired_ranks.data.ravel()
         groups = paired_group.data.ravel()
-        if groups.chunks != ranks.chunks:
+        if not isinstance(groups, da.Array):
+            # xr.broadcast keeps an eager group eager even when rank is
+            # Dask-backed (e.g. a chunked data variable beside an
+            # in-memory coordinate); align it to the rank chunks.
+            if not isinstance(ranks, da.Array):
+                return None
+            groups = da.from_array(np.asarray(groups), chunks=ranks.chunks)
+        elif groups.chunks != ranks.chunks:
             groups = groups.rechunk(ranks.chunks)
         labels_all = da.unique(groups).compute()
         if np.asarray(labels_all).dtype.kind == "f":

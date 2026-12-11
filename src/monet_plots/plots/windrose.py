@@ -32,6 +32,17 @@ def _merge_histogram_counts(parts):
     return np.sum(parts, axis=0)
 
 
+def _broadcast_windrose_pair(wd, ws, broadcast):
+    """Broadcast wd/ws in their original shapes, with a clear error."""
+    try:
+        return broadcast(wd, ws)
+    except ValueError as exc:
+        raise ValueError(
+            f"Windrose wd/ws shapes {getattr(wd, 'shape', None)} and "
+            f"{getattr(ws, 'shape', None)} cannot be broadcast together"
+        ) from exc
+
+
 class Windrose(BasePlot):
     """Windrose plot class for static and interactive visualizations."""
 
@@ -93,52 +104,44 @@ class Windrose(BasePlot):
             speed_edges = rose_bins
 
         if is_lazy(self.wd) or is_lazy(self.ws):
-            wd_data = (self.wd.data if hasattr(self.wd, "data") else self.wd).ravel()
-            ws_data = (self.ws.data if hasattr(self.ws, "data") else self.ws).ravel()
+            wd_data = self.wd.data if hasattr(self.wd, "data") else self.wd
+            ws_data = self.ws.data if hasattr(self.ws, "data") else self.ws
 
             if is_dask(self.wd) or is_dask(self.ws):
                 import dask.array as da
                 from dask import delayed
 
-                # Ravel first to preserve the pairing semantics of
-                # histogram2d on the flattened inputs, then align chunks
-                # so wd/ws blocks line up 1:1 for delayed zip.
-                wd_flat = wd_data.ravel()
-                ws_flat = ws_data.ravel()
+                # Broadcast in the original shape first (e.g. direction
+                # (50, 1) with speed (50, 20)), then ravel to preserve the
+                # pairing semantics of histogram2d on the flattened
+                # inputs, and align chunks so wd/ws blocks line up 1:1
+                # for the delayed zip.
+                wd_broadcast, ws_broadcast = _broadcast_windrose_pair(
+                    wd_data, ws_data, da.broadcast_arrays
+                )
+                wd_flat = wd_broadcast.ravel()
+                ws_flat = ws_broadcast.ravel()
 
                 wd_is_dask = isinstance(wd_flat, da.Array)
                 ws_is_dask = isinstance(ws_flat, da.Array)
 
-                if wd_flat.size == ws_flat.size:
-                    # Rechunk ws to wd's chunks; if wd is the eager side,
-                    # convert it to ws's dask chunks instead.
-                    canonical_chunks = None
-                    if wd_is_dask:
-                        canonical_chunks = wd_flat.chunks
-                    elif ws_is_dask:
-                        canonical_chunks = ws_flat.chunks
-                    if canonical_chunks is not None:
-                        if not wd_is_dask:
-                            wd_flat = da.from_array(
-                                np.asarray(wd_flat), chunks=canonical_chunks
-                            )
-                        if not ws_is_dask:
-                            ws_flat = da.from_array(
-                                np.asarray(ws_flat), chunks=canonical_chunks
-                            )
-                        elif ws_flat.chunks != wd_flat.chunks:
-                            ws_flat = ws_flat.rechunk(wd_flat.chunks)
-                    else:
-                        wd_flat, ws_flat = da.broadcast_arrays(wd_flat, ws_flat)
-                else:
-                    # Flattening left different lengths (e.g. a size-1 side);
-                    # broadcast 1-D arrays, then align ws chunks to wd.
+                # Rechunk ws to wd's chunks; if wd is the eager side,
+                # convert it to ws's dask chunks instead.
+                canonical_chunks = None
+                if wd_is_dask:
+                    canonical_chunks = wd_flat.chunks
+                elif ws_is_dask:
+                    canonical_chunks = ws_flat.chunks
+                if canonical_chunks is not None:
                     if not wd_is_dask:
-                        wd_flat = da.from_array(np.asarray(wd_flat))
+                        wd_flat = da.from_array(
+                            np.asarray(wd_flat), chunks=canonical_chunks
+                        )
                     if not ws_is_dask:
-                        ws_flat = da.from_array(np.asarray(ws_flat))
-                    wd_flat, ws_flat = da.broadcast_arrays(wd_flat, ws_flat)
-                    if ws_flat.chunks != wd_flat.chunks:
+                        ws_flat = da.from_array(
+                            np.asarray(ws_flat), chunks=canonical_chunks
+                        )
+                    elif ws_flat.chunks != wd_flat.chunks:
                         ws_flat = ws_flat.rechunk(wd_flat.chunks)
 
                 if wd_flat.size == 0:
@@ -169,13 +172,23 @@ class Windrose(BasePlot):
                     )
             else:
                 wd_eager, ws_eager = compute(wd_data, ws_data)
+                wd_eager, ws_eager = _broadcast_windrose_pair(
+                    wd_eager, ws_eager, np.broadcast_arrays
+                )
                 h, _, _ = np.histogram2d(
-                    wd_eager, ws_eager, bins=[dir_edges, speed_edges]
+                    np.ravel(wd_eager),
+                    np.ravel(ws_eager),
+                    bins=[dir_edges, speed_edges],
                 )
         else:
-            wd_data = np.asarray(self.wd).ravel()
-            ws_data = np.asarray(self.ws).ravel()
-            h, _, _ = np.histogram2d(wd_data, ws_data, bins=[dir_edges, speed_edges])
+            wd_data = np.asarray(self.wd)
+            ws_data = np.asarray(self.ws)
+            wd_data, ws_data = _broadcast_windrose_pair(
+                wd_data, ws_data, np.broadcast_arrays
+            )
+            h, _, _ = np.histogram2d(
+                wd_data.ravel(), ws_data.ravel(), bins=[dir_edges, speed_edges]
+            )
 
         total = h.sum()
         if total > 0:

@@ -212,17 +212,17 @@ class SpatialImshowPlot(SpatialPlot):
                     float(lat.min()),
                     float(lat.max()),
                 ]
-            values = self.modelvar.values
+            field = self.modelvar
         else:
             field = grid_data(self.modelvar, self.lon_coord, self.lat_coord)
             if image_extent is None:
                 # Compute the extent from the ORIGINAL field, before any
                 # display coarsening, to preserve georeferencing exactly.
                 image_extent = raster_extent(field, self.lon_coord, self.lat_coord)
-            display_field = coarsen_for_display(field)
-            coarsened = display_field is not field
-            # ``values`` is materialized below, once the colour-scale needs
-            # are known, so only the display-size array is ever computed.
+        display_field = coarsen_for_display(field)
+        coarsened = display_field is not field
+        # ``values`` is materialized below, once the colour-scale needs
+        # are known, so only the display-size array is ever computed.
         if "extent" not in options and self._requested_extent is None:
             self.ax.set_extent(image_extent, crs=self.data_crs)
         options = self.add_features(**options)
@@ -231,22 +231,18 @@ class SpatialImshowPlot(SpatialPlot):
         options.setdefault("cmap", "viridis")
         if field is not None:
             # Block means attenuate extrema, so when coarsening triggered
-            # and the user supplied no colour limits, derive them from the
-            # ORIGINAL field (bundled with the display compute) instead of
-            # letting matplotlib autoscale from the coarsened values.
+            # and any colour limit is missing, derive the missing limit
+            # from the ORIGINAL field (bundled with the display compute)
+            # instead of letting matplotlib autoscale it from the
+            # coarsened values.
             # get_discrete_scale only falls back to nanmin/nanmax of its
             # input when vmin/vmax is None, so passing the original extrema
             # as vmin/vmax preserves its levels exactly.
             need_orig_range = False
             if coarsened and options.get("norm") is None:
-                if self.discrete:
-                    need_orig_range = (
-                        options.get("vmin") is None or options.get("vmax") is None
-                    )
-                else:
-                    need_orig_range = (
-                        options.get("vmin") is None and options.get("vmax") is None
-                    )
+                need_orig_range = (
+                    options.get("vmin") is None or options.get("vmax") is None
+                )
             orig_min: float | None = None
             orig_max: float | None = None
             if need_orig_range and is_dask(field):
@@ -272,8 +268,20 @@ class SpatialImshowPlot(SpatialPlot):
                         options["vmin"] = orig_min
                     if options.get("vmax") is None:
                         options["vmax"] = orig_max
-                elif orig_min == orig_min and orig_max == orig_max:  # not NaN
-                    options["norm"] = Normalize(vmin=orig_min, vmax=orig_max)
+                elif (options.get("vmin") is not None or orig_min == orig_min) and (
+                    options.get("vmax") is not None or orig_max == orig_max
+                ):  # every missing side has a usable original extremum
+                    options["norm"] = Normalize(
+                        vmin=(
+                            orig_min if options.get("vmin") is None else options["vmin"]
+                        ),
+                        vmax=(
+                            orig_max if options.get("vmax") is None else options["vmax"]
+                        ),
+                    )
+                    # The norm now carries both limits.
+                    options.pop("vmin", None)
+                    options.pop("vmax", None)
         if self.discrete and options.get("norm") is None:
             options["cmap"], options["norm"] = get_discrete_scale(
                 values,

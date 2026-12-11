@@ -49,14 +49,15 @@ _KDE_MAX_SAMPLES = 200_000
 
 
 def _limit_sample(values, weights=None, max_samples=None):
-    """Stride-subsample ``values`` (and ``weights``) to ``max_samples``.
+    """Subsample ``values`` (and ``weights``) to ``max_samples``.
 
     ``values`` is either 1-D, with samples along axis 0, or 2-D, with
     samples along axis 1, as passed internally to ``gaussian_kde``. Samples
     at or below the cap are returned unchanged (the same objects). Above the
-    cap an evenly spaced stride, ``ceil(n / max_samples)``, is taken with no
-    randomness, so the result is deterministic and preserves the sample
-    distribution (and ordering, when the input is ordered) for any input.
+    cap a fixed-seed RNG draws ``max_samples`` distinct indices (sorted, so
+    ordering is preserved), which is deterministic for a given input size
+    and cannot systematically alias periodic samples the way a pure stride
+    can (a stride subsample of alternating values can be constant).
     """
     if max_samples is None:
         max_samples = _KDE_MAX_SAMPLES
@@ -73,10 +74,11 @@ def _limit_sample(values, weights=None, max_samples=None):
         raise ValueError("weights must match the number of samples")
     if n_samples <= max_samples:
         return values, weights
-    stride = -(-n_samples // max_samples)
-    limited = values[:, ::stride] if values.ndim == 2 else values[::stride]
+    rng = np.random.default_rng(0)
+    idx = np.sort(rng.choice(n_samples, size=max_samples, replace=False))
+    limited = values[:, idx] if values.ndim == 2 else values[idx]
     if weights is not None:
-        weights = np.asarray(weights)[::stride]
+        weights = np.asarray(weights)[idx]
     return limited, weights
 
 
@@ -147,13 +149,14 @@ class KDEPlot(BasePlot):
 
         Very large samples are capped deterministically: when a group's (or
         the pooled common-grid) finite sample exceeds `_KDE_MAX_SAMPLES`
-        (200,000), an evenly spaced stride subsample of that size is fitted
-        instead, with weights strided identically. This is needed because
-        `gaussian_kde` evaluation costs O(n_samples * n_grid); it uses no
-        randomness, preserves the distribution shape, and the bandwidth
-        follows SciPy's convention applied to the subsample. Support ranges
-        and group masses still come from the full finite sample, so they are
-        unchanged apart from the subsample's bandwidth.
+        (200,000), a fixed-seed subsample of that size is fitted instead,
+        with weights selected identically. This is needed because
+        `gaussian_kde` evaluation costs O(n_samples * n_grid); the fixed
+        seed keeps the result reproducible, the subsample preserves the
+        distribution shape, and the bandwidth follows SciPy's convention
+        applied to the subsample. Support ranges and group masses still
+        come from the full finite sample, so they are unchanged apart from
+        the subsample's bandwidth.
         """
         x = self.var1 if x is None else x
         y = self.var2 if y is None else y
@@ -309,7 +312,7 @@ class KDEPlot(BasePlot):
                 continue
             kde.set_bandwidth(kde.factor * bw_adjust)
             # Store the full values: _support only needs their (cheap)
-            # min/max, which the stride subsample could otherwise truncate.
+            # min/max, which the subsample could otherwise truncate.
             fitted.append((group, values, kde, mass))
 
         shared = None
