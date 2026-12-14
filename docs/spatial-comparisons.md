@@ -93,8 +93,8 @@ Use `monet_plots.hero` (or the `HeroPlot` class) for a single-field,
 presentation-scale map: a dark curved-Earth view with an auto-sized header
 card, a pill colorbar along the bottom, optional place labels and an
 attribution line. Any 2D gridded field works; titles, scales, labels and
-colors are parameters, and nothing about a particular model or variable is
-hardcoded. See the [runnable hero example](gallery/plot_hero.md).
+colors are parameters, and no model- or variable-specific values are built
+in. See the [runnable hero example](gallery/plot_hero.md).
 
 ```python
 import monet_plots as mp
@@ -113,7 +113,7 @@ result = mp.hero(
 result.save("hero.png", dpi=300)
 ```
 
-Regional views default to a `NearsidePerspective` satellite view centred on
+Regional views default to a `NearsidePerspective` satellite view centered on
 `center`, the extent, or the data (`satellite_height=3_400_000` m by
 default); pass any Cartopy `projection=`. Global extents (spanning
 essentially -180..180 longitude and -90..90 latitude) switch to
@@ -125,7 +125,7 @@ DataFrame (name column plus lon/lat, optional `dx`/`dy`/`ha`), mappings, or
 `(name, lon, lat[, dx, dy, ha])` tuples. `mask_below` hides low values;
 `upsample`/`smooth_sigma` are cosmetic display smoothing (they alter
 displayed values) and require independent 1D coordinates. The dark palette
-is `theme={...}`-overridable (see `DEFAULT_HERO_THEME`); coastlines and
+can be overridden with `theme={...}` (see `DEFAULT_HERO_THEME`); coastlines and
 borders are drawn above the field, the ocean/land basemap below it. The
 returned plot exposes `mappable`, `colorbars`, `header_card`,
 `label_artists`, `save()` and `close()`; further customization is ordinary
