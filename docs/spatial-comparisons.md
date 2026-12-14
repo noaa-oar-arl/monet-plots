@@ -87,6 +87,50 @@ comparison = SpatialContourPlot(ozone, row="model", col="season")
 comparison.plot(cmap="viridis", levels=[0, 10, 20, 40, 80])
 ```
 
+## Hero images
+
+Use `monet_plots.hero` (or the `HeroPlot` class) for a single-field,
+presentation-scale map: a dark curved-Earth view with an auto-sized header
+card, a pill colorbar along the bottom, optional place labels and an
+attribution line. Any 2D gridded field works; titles, scales, labels and
+colors are parameters, and nothing about a particular model or variable is
+hardcoded. See the [runnable hero example](gallery/plot_hero.md).
+
+```python
+import monet_plots as mp
+
+# refl is an xarray.DataArray on a lat/lon grid.
+result = mp.hero(
+    refl,
+    title="Composite Reflectivity Forecast",
+    subtitle="Init.: 0000 UTC 24 Nov 2026 | Valid: 0600 UTC 24 Nov 2026 (F006)",
+    attribution="Data: NOAA/NWS/Office of Modeling and Development (OMD)",
+    labels=[{"name": "Seattle", "lon": -122.33, "lat": 47.61}],
+    extent=(-150, -70, 20, 60),
+    vmin=2, vmax=65, cbar_ticks=[5, 15, 25, 35, 45, 55, 65],
+    mask_below=5, rasterized=True,
+)
+result.save("hero.png", dpi=300)
+```
+
+Regional views default to a `NearsidePerspective` satellite view centred on
+`center`, the extent, or the data (`satellite_height=3_400_000` m by
+default); pass any Cartopy `projection=`. Global extents (spanning
+essentially -180..180 longitude and -90..90 latitude) switch to
+`EqualEarth` automatically; pass `projection=ccrs.EqualEarth()` explicitly
+for a global map that is not extent-driven. `extent` is a lon/lat viewport
+in `extent_crs` and defaults to the data extent; for Nearside views it is
+projected before use so lon/lat bounds frame the data. `labels` accepts a
+DataFrame (name column plus lon/lat, optional `dx`/`dy`/`ha`), mappings, or
+`(name, lon, lat[, dx, dy, ha])` tuples. `mask_below` hides low values;
+`upsample`/`smooth_sigma` are cosmetic display smoothing (they alter
+displayed values) and require independent 1D coordinates. The dark palette
+is `theme={...}`-overridable (see `DEFAULT_HERO_THEME`); coastlines and
+borders are drawn above the field, the ocean/land basemap below it. The
+returned plot exposes `mappable`, `colorbars`, `header_card`,
+`label_artists`, `save()` and `close()`; further customization is ordinary
+Matplotlib on `result.ax`.
+
 ## Styles, performance and installation
 
 Plot construction, rendering and saving apply their named style temporarily.

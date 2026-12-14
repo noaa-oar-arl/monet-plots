@@ -1,10 +1,11 @@
 from importlib.metadata import version as _distribution_version
 
-from .api import compare_spatial, spatial
+from .api import compare_spatial, hero, spatial
 from .plots.brier_decomposition import BrierScoreDecompositionPlot
 from .plots.conditional_bias import ConditionalBiasPlot
 from .plots.ensemble import SpreadSkillPlot
 from .plots.facet_grid import FacetGridPlot, SpatialFacetGridPlot
+from .plots.hero import HeroPlot
 from .plots.kde import KDEPlot
 from .plots.layout import PlotLayout
 from .plots.meteogram import Meteogram
@@ -44,6 +45,8 @@ __all__ = [
     "PlotLayout",
     "SkewTPlot",
     "compare_spatial",
+    "hero",
+    "HeroPlot",
     "SpatialComparisonPlot",
     "SpatialMeshPlot",
     "SpatialFacetGridPlot",

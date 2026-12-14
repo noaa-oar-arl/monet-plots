@@ -8,6 +8,7 @@ import xarray as xr
 
 from .geo import identify_coords
 from .plots.facet_grid import SpatialFacetGridPlot
+from .plots.hero import HeroPlot
 from .plots.spatial import SpatialTrack
 from .plots.spatial_contour import SpatialContourPlot
 from .plots.spatial_imshow import SpatialImshowPlot
@@ -199,6 +200,102 @@ def _validate_observations(data, obs, var):
             raise ValueError(
                 "Field and observation units differ; convert units before overlaying."
             )
+
+
+def hero(
+    data,
+    *,
+    kind="pcolormesh",
+    var_name=None,
+    x=None,
+    y=None,
+    title=None,
+    subtitle=None,
+    attribution=None,
+    labels=None,
+    label_kwargs=None,
+    colorbar=True,
+    cbar_label=None,
+    cbar_ticks=None,
+    cbar_extend=None,
+    cbar_rect=None,
+    cbar_kwargs=None,
+    header=True,
+    header_loc="upper right",
+    projection=None,
+    center=None,
+    satellite_height=3_400_000,
+    extent=None,
+    extent_crs=None,
+    data_crs=None,
+    theme=None,
+    mask_below=None,
+    upsample=1,
+    smooth_sigma=0.0,
+    title_fontsize=18.5,
+    subtitle_fontsize=11.5,
+    attribution_fontsize=10.0,
+    **kwargs,
+):
+    """Render one field as a dark presentation ("hero") map; see HeroPlot.
+
+    Parameters mirror ``HeroPlot``; ``**kwargs`` are forwarded to its
+    constructor (map features, ``cmap``/``norm``/``vmin``/``vmax``/... with
+    kind='pcolormesh' or 'contourf').
+
+    Returns
+    -------
+    HeroPlot
+        Rendered plot exposing ``fig``, ``ax``, ``mappable``, ``colorbars``,
+        ``header_card``, ``label_artists``, ``save()`` and ``close()``.
+    """
+    if isinstance(data, xr.Dataset):
+        if var_name is not None:
+            if var_name not in data.data_vars:
+                raise ValueError(f"var_name {var_name!r} not in Dataset.")
+            data = data[var_name]
+        elif len(data.data_vars) == 1:
+            data = data[next(iter(data.data_vars))]
+        else:
+            raise ValueError("Specify var_name for a Dataset with multiple variables.")
+    result = HeroPlot(
+        data,
+        lon_coord=x,
+        lat_coord=y,
+        title=title,
+        subtitle=subtitle,
+        attribution=attribution,
+        labels=labels,
+        label_kwargs=label_kwargs,
+        colorbar=colorbar,
+        cbar_label=cbar_label,
+        cbar_ticks=cbar_ticks,
+        cbar_extend=cbar_extend,
+        cbar_rect=cbar_rect,
+        cbar_kwargs=cbar_kwargs,
+        header=header,
+        header_loc=header_loc,
+        projection=projection,
+        center=center,
+        satellite_height=satellite_height,
+        extent=extent,
+        extent_crs=extent_crs,
+        data_crs=data_crs,
+        theme=theme,
+        mask_below=mask_below,
+        upsample=upsample,
+        smooth_sigma=smooth_sigma,
+        title_fontsize=title_fontsize,
+        subtitle_fontsize=subtitle_fontsize,
+        attribution_fontsize=attribution_fontsize,
+        **kwargs,
+    )
+    try:
+        result.plot(kind=kind)
+    except Exception:
+        result.close()
+        raise
+    return result
 
 
 def compare_spatial(observations, model, **kwargs):

@@ -18,6 +18,7 @@ These plots are used for visualizing data on geographic maps.
 | `SpatialBiasScatterPlot` | Point observations colored by model bias on a map. | [`Spatial Bias Scatter`](./spatial_bias_scatter.md) |
 | `SpatialTrack` | Path-based data (e.g., flight tracks) on a map. | [`Spatial Track`](./spatial.md) |
 | `SpatialOverlayPlot` | Point observations overlayed on a gridded model field. | [`Spatial Overlay`](./spatial.md) |
+| `HeroPlot` | Dark presentation-scale map of one field, with header card, pill colorbar and place labels. | [`Hero`](./hero.md) |
 | `UpperAir` | Specialized plots for upper-air meteorological data. | [`Upper Air`](./upper_air.md) |
 
 ## Verification & Statistical Plots

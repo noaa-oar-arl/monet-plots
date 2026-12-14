@@ -115,6 +115,7 @@ edgecolor
 env
 environ
 eps
+EqualEarth
 exc
 Extensibility
 extensibility
@@ -224,6 +225,7 @@ nan
 natural_earth
 nbytes
 nc
+NearsidePerspective
 ncolors
 ncols
 NetCDF

@@ -5,6 +5,7 @@ __pycache__/
 
 # C extensions
 *.so
+.DS_Store
 
 # Distribution / packaging
 .Python
@@ -129,3 +130,11 @@ docs/gallery/
 artifacts/
 
 !tests/plots/baseline_images/*.png
+
+.github/agents/
+.github/prompts/
+.ompd/
+.specify/
+.specs/
+review/
+specs/

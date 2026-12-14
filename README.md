@@ -16,6 +16,10 @@ and curvilinear grids, projected coordinates, station overlays, and Dask-backed
 arrays are supported. See the [spatial plotting guide](docs/spatial-comparisons.md)
 and [runnable comparison](examples/plot_spatial_comparison.py).
 
+For a single-field presentation image (dark satellite-style view, header
+card, pill colorbar, place labels), use `mp.hero(field, title=..., labels=[...])`
+— see the [hero example](examples/plot_hero.py).
+
 Install locally with `pip install .`, or use `pip install -e ".[test,docs]"`
 for development. Python 3.11+ is required; CI covers 3.11–3.14. Interactive backends use the
 `[interactive]` extra.

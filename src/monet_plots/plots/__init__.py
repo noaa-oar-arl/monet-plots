@@ -8,6 +8,7 @@ from .diurnal_error import DiurnalErrorPlot
 from .ensemble import SpreadSkillPlot
 from .facet_grid import FacetGridPlot, SpatialFacetGridPlot
 from .fingerprint import FingerprintPlot
+from .hero import HeroPlot
 from .kde import KDEPlot
 from .layout import PlotLayout
 from .performance_diagram import PerformanceDiagramPlot
@@ -90,4 +91,5 @@ __all__ = [
     "BivariatePolarPlot",
     "ConditionalQuantilePlot",
     "categorical_plot",
+    "HeroPlot",
 ]
