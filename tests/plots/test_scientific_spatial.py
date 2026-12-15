@@ -122,8 +122,9 @@ def test_curvilinear_mesh_and_imshow_rejection(field):
         result.mappable.get_coordinates()[1, 1],
         [0.5 * (lon[0, 0] + lon[0, 1]) + 0.1 * 32.5, 32.5 + 0.01 * -105],
     )
-    with pytest.raises(ValueError, match="regular 1D"):
-        mp.spatial(data, kind="imshow", coastlines=False)
+    # 2-D curvilinear coordinates fall back to pcolormesh under kind="imshow".
+    result = mp.spatial(data, kind="imshow", coastlines=False)
+    assert result.mappable.get_array().shape == data.shape
 
 
 def test_projected_grid_transform_and_geographic_extent(field):
@@ -423,6 +424,29 @@ def test_imshow_accepts_large_regular_float32_coordinates():
     irregular = field.assign_coords(lon=coords + np.where(np.arange(1024) % 2, 0.01, 0))
     with pytest.raises(ValueError, match="regularly spaced"):
         raster_extent(irregular, "lon", "lat")
+    # Irregular coordinates fall back to pcolormesh instead of failing.
+    result = mp.spatial(irregular, kind="imshow", coastlines=False, colorbar=False)
+    assert result.mappable.get_array().shape == (2, 1024)
+
+
+def test_imshow_falls_back_to_pcolormesh_for_2d_and_single_cell_coords():
+    lon2d = np.array([[-100.0, -99.0], [-100.0, -99.0]])
+    lat2d = np.array([[35.0, 35.0], [36.0, 36.0]])
+    curved = xr.DataArray(
+        np.zeros((2, 2)),
+        dims=("lat", "lon"),
+        coords={"lat": (("lat", "lon"), lat2d), "lon": (("lat", "lon"), lon2d)},
+    )
+    result = mp.spatial(curved, kind="imshow", coastlines=False, colorbar=False)
+    assert result.mappable.get_array().shape == (2, 2)
+
+    single = xr.DataArray(
+        np.zeros((1, 3)),
+        dims=("lat", "lon"),
+        coords={"lat": [45.0], "lon": [0.0, 1.0, 2.0]},
+    )
+    result = mp.spatial(single, kind="imshow", coastlines=False, colorbar=False)
+    assert result.mappable.get_array().shape == (1, 3)
 
 
 def test_mesh_computes_each_dask_panel_once(field):

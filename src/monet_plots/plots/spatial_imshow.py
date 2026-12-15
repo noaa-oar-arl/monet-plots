@@ -184,13 +184,15 @@ class SpatialImshowPlot(SpatialPlot):
 
         ``extent`` controls the map viewport in ``extent_crs`` (geographic by
         default). ``image_extent`` explicitly overrides the raster bounds in
-        data coordinates. Use SpatialMeshPlot for irregular/curvilinear grids.
-        Set ``add_colorbar=False`` when composing multiple layers.
+        data coordinates. Irregular, single-cell, or 2-D-coordinate grids fall
+        back to ``pcolormesh`` instead of failing. Set ``add_colorbar=False``
+        when composing multiple layers.
         """
         options = {**self._plot_defaults, **(self.plotargs or {}), **kwargs}
         add_colorbar = options.pop("add_colorbar", True)
         cbar_kwargs = options.pop("cbar_kwargs", {})
         image_extent = options.pop("image_extent", None)
+        use_mesh = False
         if self.gridobj is not None:
             if image_extent is None:
                 lon = self.gridobj.variables["LON"]
@@ -205,12 +207,23 @@ class SpatialImshowPlot(SpatialPlot):
         else:
             field = grid_data(self.modelvar, self.lon_coord, self.lat_coord)
             if image_extent is None:
-                image_extent = raster_extent(field, self.lon_coord, self.lat_coord)
+                try:
+                    image_extent = raster_extent(
+                        field, self.lon_coord, self.lat_coord
+                    )
+                except ValueError:
+                    # Irregular spacing, a single-cell axis, or 2-D
+                    # coordinates: imshow cannot represent the grid, but
+                    # pcolormesh can. Fall back rather than reject.
+                    use_mesh = True
             values = field.values
-        if "extent" not in options and self._requested_extent is None:
+        if (
+            not use_mesh
+            and "extent" not in options
+            and self._requested_extent is None
+        ):
             self.ax.set_extent(image_extent, crs=self.data_crs)
         options = self.add_features(**options)
-        options.setdefault("origin", "lower")
         options.setdefault("transform", self.data_crs)
         options.setdefault("cmap", "viridis")
         if self.discrete and options.get("norm") is None:
@@ -221,9 +234,27 @@ class SpatialImshowPlot(SpatialPlot):
                 vmin=options.pop("vmin", None),
                 vmax=options.pop("vmax", None),
             )
-        self.mappable = self.ax.imshow(
-            values, extent=image_extent, **get_plot_kwargs(**options)
-        )
+        if use_mesh:
+            options.pop("origin", None)
+            options.setdefault("shading", "auto")
+            if (
+                field.chunks is not None
+                or any(
+                    coord.chunks is not None for coord in field.coords.values()
+                )
+            ):
+                field = field.compute()
+            self.mappable = self.ax.pcolormesh(
+                field[self.lon_coord].values,
+                field[self.lat_coord].values,
+                field.values,
+                **get_plot_kwargs(**options),
+            )
+        else:
+            options.setdefault("origin", "lower")
+            self.mappable = self.ax.imshow(
+                values, extent=image_extent, **get_plot_kwargs(**options)
+            )
         if add_colorbar:
             label = (
                 variable_label(self.modelvar)
